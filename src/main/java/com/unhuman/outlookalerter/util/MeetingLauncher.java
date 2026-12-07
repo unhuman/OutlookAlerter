@@ -6,6 +6,7 @@ import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -15,7 +16,8 @@ import java.util.regex.Pattern;
  * Zoom https join links (https://host.zoom.us/j/123?pwd=x) are opened by the browser, which hands
  * off to the Zoom client and then leaves a leftover tab behind (often redirected to a marketing
  * page). To avoid that, such links are rewritten to Zoom's {@code zoommtg://} URL scheme, which
- * the OS routes straight to the Zoom client. If the native launch fails (e.g. Zoom is not
+ * the OS routes straight to the Zoom client (on macOS via the {@code open} command, because
+ * Desktop.browse would send it to the web browser). If the native launch fails (e.g. Zoom is not
  * installed), the original URL is opened in the browser as before.
  *
  * Zoom personal links (https://host.zoom.us/my/name) carry no meeting number, which
@@ -53,7 +55,13 @@ public final class MeetingLauncher {
         String resolve(String url) throws Exception;
     }
 
-    private static final UriOpener DEFAULT_OPENER = uri -> Desktop.getDesktop().browse(uri);
+    private static final UriOpener DEFAULT_OPENER = uri -> {
+        if (usesSystemOpenCommand(uri, System.getProperty("os.name"))) {
+            openWithMacOpenCommand(uri);
+        } else {
+            Desktop.getDesktop().browse(uri);
+        }
+    };
     private static final RedirectResolver DEFAULT_RESOLVER = MeetingLauncher::fetchRedirectTarget;
     private static final Executor DEFAULT_BACKGROUND = task -> {
         Thread t = new Thread(task, "MeetingLauncher");
@@ -129,6 +137,35 @@ public final class MeetingLauncher {
             sb.append("&").append(query);
         }
         return sb.toString();
+    }
+
+    /**
+     * Whether a URI must be opened with the macOS {@code open} command rather than
+     * {@link Desktop#browse}. On macOS, Desktop.browse hands every URI to the default web
+     * browser, whatever its scheme — so a zoommtg:// link lands in a browser tab (with an
+     * "allow this site to open Zoom?" prompt) instead of going to the Zoom app. {@code open}
+     * asks LaunchServices for the app registered for the scheme, which is what we want for
+     * anything that is not a web link.
+     */
+    static boolean usesSystemOpenCommand(URI uri, String osName) {
+        String scheme = uri.getScheme();
+        boolean webLink = "http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme);
+        return !webLink && osName != null && osName.toLowerCase().contains("mac");
+    }
+
+    /** Opens a URI via /usr/bin/open; throws if no app is registered for it or open fails. */
+    private static void openWithMacOpenCommand(URI uri) throws Exception {
+        Process process = new ProcessBuilder("/usr/bin/open", uri.toString())
+                .redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .start();
+        if (!process.waitFor(5, TimeUnit.SECONDS)) {
+            process.destroyForcibly();
+            throw new java.io.IOException("open timed out");
+        }
+        if (process.exitValue() != 0) {
+            throw new java.io.IOException("open exited with code " + process.exitValue());
+        }
     }
 
     /** Returns true for Zoom personal links (https://host.zoom.us/my/name). */

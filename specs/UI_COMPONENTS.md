@@ -245,7 +245,10 @@ a meeting alert fires — one dialog per connected screen. No user action on the
 - **`MeetingLauncher` (util):** shared by the join dialog and the tray menu. Zoom links
   (`https://[sub.]zoom.us/{j|s|w}/<id>[?pwd=…]`, also `zoomgov.com`) are rewritten to
   `zoommtg://<host>/{join|start}?action=…&confno=<id>&<original query>` so the OS hands them straight to
-  the Zoom client and no browser tab is left behind. Zoom personal links (`/my/<name>`) have no meeting
+  the Zoom client and no browser tab is left behind. On macOS, non-web URIs are opened with
+  `/usr/bin/open <uri>` because `Desktop.browse` gives every URI to the default browser regardless of
+  scheme (a `zoommtg://` link would land in a browser tab with a launch prompt); a non-zero exit from
+  `open` counts as a failed native launch. Zoom personal links (`/my/<name>`) have no meeting
   number, so the launcher requests the link without following redirects (3 s timeout, background thread),
   reads Zoom's `Location: …/j/<id>` redirect, drops `_x_zm_*` tracking parameters, keeps any `pwd` from
   the original link, and converts that. If a launch throws (e.g. Zoom not installed), the personal-link

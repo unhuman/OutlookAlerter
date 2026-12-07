@@ -99,6 +99,17 @@ class MeetingLauncherTest {
     }
 
     @Test
+    void nativeSchemeUrisBypassTheBrowserOnMacOnly() throws Exception {
+        URI zoom = new URI("zoommtg://cvent.zoom.us/join?action=join&confno=1");
+        URI web = new URI("https://cvent.zoom.us/j/1");
+
+        assertEquals(true, MeetingLauncher.usesSystemOpenCommand(zoom, "Mac OS X"));
+        assertEquals(false, MeetingLauncher.usesSystemOpenCommand(web, "Mac OS X"));
+        assertEquals(false, MeetingLauncher.usesSystemOpenCommand(zoom, "Windows 11"));
+        assertEquals(false, MeetingLauncher.usesSystemOpenCommand(zoom, null));
+    }
+
+    @Test
     void openUsesNativeUrlForZoom() throws Exception {
         List<URI> opened = new ArrayList<>();
         MeetingLauncher.setOpenerForTesting(opened::add);

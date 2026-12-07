@@ -230,12 +230,12 @@ src/test/java/com/unhuman/outlookalerter/
     ├── LogManagerTest                  # 29 tests — singleton, levels, buffer, filtering
     ├── MacLockUnlockMonitorTest        #  6 tests — lock/unlock detection, listener registration
     ├── MacScreenFlasherTest            # 17 tests — flash semaphore, concurrency, completion latch, user-dismissal flag, dispose
-    ├── MeetingLauncherTest             # 13 tests — Zoom → zoommtg:// conversion, personal-link resolution, browser fallback
+    ├── MeetingLauncherTest             # 14 tests — Zoom → zoommtg:// conversion, personal-link resolution, browser fallback
     ├── MacSleepWakeMonitorTest         # 12 tests — singleton, lifecycle, listeners, listener removal
     └── ScreenFlasherFactoryTest        #  5 tests — platform factory, interface contract
 ```
 
-Total: **376 tests** — all pure Java JUnit 5 unit tests, no mocking frameworks required.
+Total: **377 tests** — all pure Java JUnit 5 unit tests, no mocking frameworks required.
 (`JoinMeetingDialogTest` tests are disabled in headless CI via `@DisabledIfSystemProperty`.)
 
 Tests call Java source classes directly. Private fields (e.g., `OutlookClient.GRAPH_ENDPOINT`) are accessed via reflection where necessary.
