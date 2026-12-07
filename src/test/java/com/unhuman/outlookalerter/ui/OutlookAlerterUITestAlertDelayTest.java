@@ -55,4 +55,25 @@ class OutlookAlerterUITestAlertDelayTest {
         String status = OutlookAlerterUI.testAlertCountdownStatus(7);
         assertTrue(status.startsWith("Status: Test alert in 7s"), status);
     }
+
+    @Test
+    @DisplayName("alert ticker waits for the next wall-clock minute boundary, capped at the max tick")
+    void alertTickerAlignsToMinuteBoundary() {
+        long minuteStart = 29_000_000L * 60_000L;
+        // Far from the boundary: capped so the wall clock is re-read soon (survives machine sleep)
+        assertEquals(OutlookAlerterUI.ALERT_TICK_MAX_MS, OutlookAlerterUI.msUntilNextAlertTick(minuteStart));
+        assertEquals(OutlookAlerterUI.ALERT_TICK_MAX_MS, OutlookAlerterUI.msUntilNextAlertTick(minuteStart + 8_500L));
+        // Close to the boundary: exactly the time remaining, so the check lands on :00
+        assertEquals(400L, OutlookAlerterUI.msUntilNextAlertTick(minuteStart + 59_600L));
+        assertEquals(1L, OutlookAlerterUI.msUntilNextAlertTick(minuteStart + 59_999L));
+    }
+
+    @Test
+    @DisplayName("alert ticker never returns a non-positive or over-long delay")
+    void alertTickerDelayIsAlwaysBounded() {
+        for (long now = 1_800_000_000_000L; now < 1_800_000_000_000L + 120_000L; now += 37L) {
+            long delay = OutlookAlerterUI.msUntilNextAlertTick(now);
+            assertTrue(delay >= 1 && delay <= OutlookAlerterUI.ALERT_TICK_MAX_MS, "delay " + delay + " at " + now);
+        }
+    }
 }

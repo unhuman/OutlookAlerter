@@ -295,7 +295,7 @@ dialogs appear the instant flash windows become visible — no user action requi
 └─────────────────────────────────────┘
 ```
 
-- Events **with** a join URL: enabled `JButton`; clicking opens `Desktop.browse(url)` and calls `closeAll()` (all group dialogs + flash stop)
+- Events **with** a join URL: enabled `JButton`; clicking opens the meeting via `MeetingLauncher.open(url)` (Zoom links → native `zoommtg://` launch with browser fallback; everything else → browser) and calls `closeAll()` (all group dialogs + flash stop)
 - Events **without** a join URL: inert `JButton` (italic, no action; never `setEnabled(false)` so it stays legible) with `" (No Link)"` suffix
 - URL resolution uses the same four-tier priority as the tray menu (`getEffectiveJoinUrl()`)
 - Escape key, Dismiss button, and the countdown timer all call `closeAll()` (all group dialogs close + flash stops)
@@ -388,7 +388,16 @@ showTrayNotification(notificationTitle, notificationMessage, TrayIcon.MessageTyp
 ## Alert Decision Logic
 
 **Location:** `checkForEventAlerts(List<CalendarEvent> events)`  
-**Called by:** `checkAlertsFromCache()` (alert scheduler, every 60s)
+**Called by:** `checkAlertsFromCache()` (alert scheduler, at each wall-clock minute boundary)
+
+**Timing:** the alert ticker (`startAlertTicker` / `msUntilNextAlertTick`) sleeps until the next minute
+boundary but never longer than `ALERT_TICK_MAX_MS` (1 s), and runs the check once per epoch minute. It
+re-reads the wall clock on every tick, so a machine sleep delays at most one check by ≤1 s instead of
+permanently shifting the schedule (the previous `scheduleAtFixedRate` drifted by the length of every
+sleep too short to trigger a scheduler restart, making `alertMinutes=0` alerts arrive seconds late).
+If the calendar cache is overdue by less than one extra resync interval, `checkAlertsFromCache()` starts
+a refresh **and** still alerts from the cache, so the alert does not wait on the network; a cache older
+than 2× the resync interval waits for fresh data.
 
 ### Per-Event Evaluation
 

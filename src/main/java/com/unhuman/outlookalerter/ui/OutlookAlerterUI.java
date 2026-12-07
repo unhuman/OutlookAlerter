@@ -153,7 +153,10 @@ public class OutlookAlerterUI extends JFrame {
     }
 
     // Time constants
-    private static final int POLLING_INTERVAL_SECONDS = 60;
+    /** Longest the alert ticker sleeps between wall-clock checks (bounds lateness after a sleep). */
+    static final long ALERT_TICK_MAX_MS = 1000L;
+    /** Epoch minute of the last alert check, so each minute is checked exactly once. */
+    private volatile long lastAlertCheckMinute;
 
     // Components
     private final ConfigManager configManager;
@@ -661,10 +664,6 @@ public class OutlookAlerterUI extends JFrame {
 
         // Start periodic tasks if not already running
         if (!schedulersRunning) {
-            // Schedule alert checks (every minute)
-            // we need to calculate the next alert based on the current time difference to the next minute
-            long initialDelay = (60 - ZonedDateTime.now().getSecond()) % 60; // Delay until next minute
-
             // Schedule calendar refreshes using the configured interval
             int resyncIntervalSeconds = configManager.getResyncIntervalMinutes() * 60;
             calendarScheduler.scheduleAtFixedRate(
@@ -674,13 +673,8 @@ public class OutlookAlerterUI extends JFrame {
                 TimeUnit.SECONDS
             );
 
-            // Schedule alert checks (every minute)
-            alertScheduler.scheduleAtFixedRate(
-                () -> safeRunScheduledTask("AlertCheck", () -> checkAlertsFromCache()),
-                initialDelay, // Start immediately
-                POLLING_INTERVAL_SECONDS,
-                TimeUnit.SECONDS
-            );
+            // Schedule alert checks (at each wall-clock minute boundary)
+            startAlertTicker(alertScheduler);
 
             schedulersRunning = true;
         }
@@ -1345,6 +1339,50 @@ public class OutlookAlerterUI extends JFrame {
      * Check for alerts using the cached calendar events
      * This runs more frequently but doesn't make API calls
      */
+    /**
+     * Starts the alert ticker on the given scheduler. The first check runs at the next
+     * wall-clock minute boundary.
+     *
+     * A fixed-rate schedule is not used because it is driven by the JVM's monotonic clock,
+     * which does not advance while the machine sleeps. Every sleep too short to trip the
+     * sleep/wake monitor (which restarts the schedulers) pushed the once-a-minute check later
+     * by the length of that sleep, so after a day of lid closes and dark wakes the check ran
+     * many seconds past the minute — and alerts (most visibly with alertMinutes=0) came late.
+     * Instead, each tick re-reads the wall clock: it sleeps until the next minute boundary, but
+     * never longer than ALERT_TICK_MAX_MS, so after a sleep the check is at most that late once
+     * and then back on the boundary.
+     */
+    private void startAlertTicker(ScheduledExecutorService scheduler) {
+        lastAlertCheckMinute = System.currentTimeMillis() / 60_000L;
+        scheduleNextAlertTick(scheduler);
+    }
+
+    private void scheduleNextAlertTick(ScheduledExecutorService scheduler) {
+        if (scheduler.isShutdown()) {
+            return;
+        }
+        try {
+            scheduler.schedule(() -> {
+                long minute = System.currentTimeMillis() / 60_000L;
+                if (minute != lastAlertCheckMinute) {
+                    lastAlertCheckMinute = minute;
+                    safeRunScheduledTask("AlertCheck", () -> checkAlertsFromCache());
+                }
+                scheduleNextAlertTick(scheduler);
+            }, msUntilNextAlertTick(System.currentTimeMillis()), TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            // Scheduler was shut down (e.g. restartSchedulers); its replacement runs its own ticker.
+        }
+    }
+
+    /**
+     * Milliseconds to wait before the next alert tick: the time left until the next wall-clock
+     * minute boundary, capped at ALERT_TICK_MAX_MS.
+     */
+    static long msUntilNextAlertTick(long nowMs) {
+        return Math.min(60_000L - Math.floorMod(nowMs, 60_000L), ALERT_TICK_MAX_MS);
+    }
+
     private void checkAlertsFromCache() {
         // Since this runs on a background thread, wrap everything in try-catch
         try {
@@ -1370,7 +1408,14 @@ public class OutlookAlerterUI extends JFrame {
                 ZonedDateTime.now().minusMinutes(resyncMinutes).isAfter(lastCalendarRefresh)) {
                 LogManager.getInstance().info(LogCategory.DATA_FETCH, "More than " + resyncMinutes + " minutes since last refresh, triggering calendar update");
                 refreshCalendarEvents();
-                return;
+                // If the cache is only slightly overdue (the periodic refresh is running a little
+                // late), still alert from it now rather than waiting on the network — otherwise a
+                // meeting starting this minute is alerted late by however long the fetch takes.
+                // A badly stale cache (e.g. after a weekend asleep) waits for the fresh data.
+                if (lastCalendarRefresh == null ||
+                    ZonedDateTime.now().minusMinutes(resyncMinutes * 2).isAfter(lastCalendarRefresh)) {
+                    return;
+                }
             }
 
             // Make sure cached events exist
@@ -1536,17 +1581,9 @@ public class OutlookAlerterUI extends JFrame {
             TimeUnit.SECONDS
         );
 
-        // Align alert checks to the minute boundary so polls fire at :00 seconds.
+        // Run alert checks at each wall-clock minute boundary so polls fire at :00 seconds.
         // This means alertMinutes=0 fires exactly at meeting start rather than up to 59s early.
-        long secondsUntilNextMinute = (60 - ZonedDateTime.now().getSecond()) % 60;
-        long alignedInitialDelay = secondsUntilNextMinute == 0 ? POLLING_INTERVAL_SECONDS : secondsUntilNextMinute;
-
-        alertScheduler.scheduleAtFixedRate(
-            () -> safeRunScheduledTask("AlertCheck", () -> checkAlertsFromCache()),
-            alignedInitialDelay,
-            POLLING_INTERVAL_SECONDS,
-            TimeUnit.SECONDS
-        );
+        startAlertTicker(alertScheduler);
 
         schedulersRunning = true;
     }
@@ -1818,7 +1855,7 @@ public class OutlookAlerterUI extends JFrame {
                         item = new MenuItem(buildMeetingTrayLabel(event));
                         item.addActionListener(ev -> {
                             try {
-                                Desktop.getDesktop().browse(new URI(url));
+                                com.unhuman.outlookalerter.util.MeetingLauncher.open(url);
                             } catch (Exception ex) {
                                 LogManager.getInstance().error(LogCategory.GENERAL, "Failed to open meeting URL: " + ex.getMessage(), ex);
                             }
@@ -1922,7 +1959,7 @@ public class OutlookAlerterUI extends JFrame {
 
     /** Returns true if the URL is a Zoom or Teams meeting join link. */
     private static boolean isMeetingUrl(String url) {
-        return url.contains("zoom.us/j/") || url.contains("zoom.us/s/")
+        return url.contains("zoom.us/j/") || url.contains("zoom.us/s/") || url.contains("zoom.us/my/")
                 || url.contains("teams.microsoft.com/l/meetup")
                 || url.contains("teams.live.com");
     }

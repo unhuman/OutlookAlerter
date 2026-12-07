@@ -55,6 +55,7 @@ com.unhuman.outlookalerter
     ├── CrossPlatformScreenFlasher  # Generic Swing flash (blocking flashMultiple, click/key dismissal)
     ├── MacSleepWakeMonitor     # Sleep/wake detection via time-jump polling
     ├── MacLockUnlockMonitor    # macOS screen lock/unlock detection via ioreg polling
+    ├── MeetingLauncher         # Opens join URLs; Zoom links go to the native app (zoommtg://), browser fallback
     ├── LogManager              # Singleton log buffer with categories
     ├── LogEntry                # Immutable log entry record (level, category, message, timestamp)
     └── LogCategory             # Enum: DATA_FETCH, MEETING_INFO, ALERT_PROCESSING, GENERAL
@@ -78,7 +79,7 @@ main(args)
 | Scheduler | Interval | Purpose |
 |---|---|---|
 | `calendarScheduler` | `resyncIntervalMinutes` (default 240 min) | Calls `refreshCalendarEvents()` → Graph API fetch |
-| `alertScheduler` | 60 seconds | Calls `checkAlertsFromCache()` → checks cached events for alert threshold |
+| `alertScheduler` | Each wall-clock minute boundary (`:00`) | Calls `checkAlertsFromCache()` → checks cached events for alert threshold. Driven by a self-rescheduling ticker (`startAlertTicker`) that re-reads the wall clock at least every `ALERT_TICK_MAX_MS` (1 s), not by `scheduleAtFixedRate`: fixed-rate schedules use the JVM monotonic clock, which stops during sleep, so every short sleep (below the 65 s wake-detection threshold) used to push the check later past the minute |
 
 - Both schedulers use `ScheduledExecutorService` with daemon threads.
 - Sleep/wake detection (`MacSleepWakeMonitor`) restarts schedulers on wake.
@@ -229,11 +230,12 @@ src/test/java/com/unhuman/outlookalerter/
     ├── LogManagerTest                  # 29 tests — singleton, levels, buffer, filtering
     ├── MacLockUnlockMonitorTest        #  6 tests — lock/unlock detection, listener registration
     ├── MacScreenFlasherTest            # 17 tests — flash semaphore, concurrency, completion latch, user-dismissal flag, dispose
+    ├── MeetingLauncherTest             # 13 tests — Zoom → zoommtg:// conversion, personal-link resolution, browser fallback
     ├── MacSleepWakeMonitorTest         # 12 tests — singleton, lifecycle, listeners, listener removal
     └── ScreenFlasherFactoryTest        #  5 tests — platform factory, interface contract
 ```
 
-Total: **321 tests** — all pure Java JUnit 5 unit tests, no mocking frameworks required.
+Total: **376 tests** — all pure Java JUnit 5 unit tests, no mocking frameworks required.
 (`JoinMeetingDialogTest` tests are disabled in headless CI via `@DisabledIfSystemProperty`.)
 
 Tests call Java source classes directly. Private fields (e.g., `OutlookClient.GRAPH_ENDPOINT`) are accessed via reflection where necessary.

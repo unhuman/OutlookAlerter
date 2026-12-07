@@ -128,8 +128,8 @@ The menu is fully rebuilt each time events are refreshed (every fetch and every 
 Show Outlook Alerter
 Refresh Calendar
 ─── separator ───                             (only present when ≥1 meeting qualifies)
-Meeting A (now)                               clickable — opens join URL in browser
-Meeting B (in 7m)                             clickable — opens join URL in browser
+Meeting A (now)                               clickable — opens join URL via MeetingLauncher
+Meeting B (in 7m)                             clickable — opens join URL via MeetingLauncher
 Meeting C (now) @ Conference Room 4B          clickable — has URL join link; location shown
 Meeting D (now) @ Boardroom (No Link)         disabled — no join URL; physical location shown
 ─── separator ───
@@ -239,9 +239,18 @@ a meeting alert fires — one dialog per connected screen. No user action on the
 └────────────────────────────────────────┘
 ```
 
-- **Events with a join URL:** enabled `JButton`; clicking opens the URL in the default browser via
-  `Desktop.getDesktop().browse(URI)` then calls `closeAll()` to close all group dialogs + stop flash
+- **Events with a join URL:** enabled `JButton`; clicking opens the URL via
+  `MeetingLauncher.open(url)` then calls `closeAll()` to close all group dialogs + stop flash
 - **Events without a join URL:** inert `JButton` (italic, no action; never `setEnabled(false)` so it stays legible) with `" (No Link)"` suffix
+- **`MeetingLauncher` (util):** shared by the join dialog and the tray menu. Zoom links
+  (`https://[sub.]zoom.us/{j|s|w}/<id>[?pwd=…]`, also `zoomgov.com`) are rewritten to
+  `zoommtg://<host>/{join|start}?action=…&confno=<id>&<original query>` so the OS hands them straight to
+  the Zoom client and no browser tab is left behind. Zoom personal links (`/my/<name>`) have no meeting
+  number, so the launcher requests the link without following redirects (3 s timeout, background thread),
+  reads Zoom's `Location: …/j/<id>` redirect, drops `_x_zm_*` tracking parameters, keeps any `pwd` from
+  the original link, and converts that. If a launch throws (e.g. Zoom not installed), the personal-link
+  lookup fails, or the link is not convertible (Teams), the original URL is opened with
+  `Desktop.getDesktop().browse(URI)`.
 - Events are sorted by start time (earliest first)
 - Button label format: `"Subject (in Nm)"` or `"Subject (now)"` for current/past meetings
 - Escape key and Dismiss button call `closeAll()` (all group dialogs close + flash stops)

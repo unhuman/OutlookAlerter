@@ -542,7 +542,9 @@ class CalendarEventTest {
             CalendarEvent b = makeEvent(ZonedDateTime.of(2026, 10, 26, 11, 0, 0, 0, UTC),
                 ZonedDateTime.of(2026, 10, 26, 12, 0, 0, 0, UTC));
             b.setSubject("Benchmarking Coordination");
-            assertEquals("'Oktagon Standup!' @ 11:00 AM, 'Benchmarking Coordination' @ 11:00 AM",
+            // AM/PM text is locale-dependent (e.g. "AM" in en_US, "a.m." in en_CA)
+            String time = a.getStartTime().format(java.time.format.DateTimeFormatter.ofPattern("h:mm a"));
+            assertEquals("'Oktagon Standup!' @ " + time + ", 'Benchmarking Coordination' @ " + time,
                 CalendarEvent.describeForLog(java.util.List.of(a, b)));
         }
 

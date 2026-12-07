@@ -3,6 +3,7 @@ package com.unhuman.outlookalerter.ui;
 import com.unhuman.outlookalerter.model.CalendarEvent;
 import com.unhuman.outlookalerter.util.MacScreenFlasher;
 import com.unhuman.outlookalerter.util.MacWindowElevator;
+import com.unhuman.outlookalerter.util.MeetingLauncher;
 
 import javax.swing.*;
 import javax.swing.plaf.basic.BasicButtonUI;
@@ -369,7 +370,7 @@ public class JoinMeetingDialog extends JDialog {
                 btn.addActionListener(e -> {
                     recordCloseReason("Join clicked for '" + joinedSubject + "'" + currentInput());
                     try {
-                        Desktop.getDesktop().browse(new URI(finalUrl));
+                        MeetingLauncher.open(finalUrl);
                     } catch (Exception ex) {
                         // Non-fatal — dialog still closes
                     }

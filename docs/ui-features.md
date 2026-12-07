@@ -30,7 +30,7 @@ OutlookAlerter can run in the background via system tray:
 - Right-click menu provides quick access to:
   - **Show application window**
   - **Refresh calendar**
-  - **Meeting join links** — active and imminent meetings (starting within 10 minutes) appear as clickable items that open the join URL directly in your browser. Meetings without a join link are shown disabled with `(No Link)`. The section is separated from the static items and updates every minute. If a meeting has a physical location (a non-URL `location` field), it is appended to the menu label as `@ <location>`.
+  - **Meeting join links** — active and imminent meetings (starting within 10 minutes) appear as clickable items that open the meeting. Zoom links, including personal links (`zoom.us/my/name`), launch the Zoom app directly (via its `zoommtg://` URL scheme), so no leftover browser tab is created; other links (e.g. Teams), or Zoom links when the Zoom app is unavailable, open in your browser. Meetings without a join link are shown disabled with `(No Link)`. The section is separated from the static items and updates every minute. If a meeting has a physical location (a non-URL `location` field), it is appended to the menu label as `@ <location>`.
   - **Next Meeting at hh:mm am/pm** — when no active or imminent meetings are present, a non-clickable (disabled) label shows the start time of the next upcoming meeting so you always know when to expect the next one.
   - **Cancelled meetings are never shown** — meetings cancelled by the organizer (Graph API `isCancelled` flag) or whose subject starts with `Cancelled:` / `Canceled:` are silently excluded from all views including alerts, the main window, and the tray menu.
   - **Settings**
