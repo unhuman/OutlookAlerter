@@ -76,4 +76,42 @@ class OutlookAlerterUITestAlertDelayTest {
             assertTrue(delay >= 1 && delay <= OutlookAlerterUI.ALERT_TICK_MAX_MS, "delay " + delay + " at " + now);
         }
     }
+
+    @Test
+    @DisplayName("status labels sit below the buttons and are never covered by them")
+    void statusLabelsDoNotOverlapButtons() {
+        javax.swing.JPanel buttons = new javax.swing.JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT));
+        for (String text : new String[]{"Refresh Now", "Settings", "Logs", "Exit", "Test Alerts"}) {
+            buttons.add(new javax.swing.JButton(text));
+        }
+        buttons.add(new javax.swing.JComboBox<>(new String[]{"No Delay", "5s Delay", "10s Delay", "30s Delay"}));
+        javax.swing.JLabel status = new javax.swing.JLabel("Status: Ready");
+        javax.swing.JLabel lastUpdate = new javax.swing.JLabel("Last update: 02:27:30 PM");
+
+        javax.swing.JPanel panel = OutlookAlerterUI.buildControlPanel(buttons, status, lastUpdate);
+        // Narrower than the buttons' preferred width, the case that used to clip the labels
+        int width = Math.min(800, buttons.getPreferredSize().width - 40);
+        panel.setSize(width, panel.getPreferredSize().height);
+        layoutTree(panel);
+
+        java.awt.Rectangle buttonBounds = javax.swing.SwingUtilities.convertRectangle(buttons.getParent(), buttons.getBounds(), panel);
+        java.awt.Rectangle statusBounds = javax.swing.SwingUtilities.convertRectangle(status.getParent(), status.getBounds(), panel);
+        java.awt.Rectangle updateBounds = javax.swing.SwingUtilities.convertRectangle(lastUpdate.getParent(), lastUpdate.getBounds(), panel);
+
+        assertFalse(buttonBounds.intersects(statusBounds), "status label overlaps the buttons");
+        assertFalse(buttonBounds.intersects(updateBounds), "last-update label overlaps the buttons");
+        assertFalse(statusBounds.intersects(updateBounds), "the two labels overlap each other");
+        assertTrue(statusBounds.width >= status.getPreferredSize().width, "status label is clipped");
+        assertTrue(updateBounds.width >= lastUpdate.getPreferredSize().width, "last-update label is clipped");
+        assertTrue(statusBounds.y >= buttonBounds.y + buttonBounds.height, "status row must be below the buttons");
+    }
+
+    private static void layoutTree(java.awt.Container container) {
+        container.doLayout();
+        for (java.awt.Component child : container.getComponents()) {
+            if (child instanceof java.awt.Container) {
+                layoutTree((java.awt.Container) child);
+            }
+        }
+    }
 }

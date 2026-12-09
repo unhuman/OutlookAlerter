@@ -17,10 +17,8 @@ The GUI is a Swing-based desktop application that runs as a system tray icon. Th
 ```
 ┌──────────────────────────────────────────────────────┐
 │  Controls                                            │
-│ ┌──────────────────────────┐ ┌─────────────────────┐ │
-│ │ [Refresh] [Settings]     │ │ Status: Connected   │ │
-│ │ [Logs] [Exit] [Test]     │ │ Last update: 2:30pm │ │
-│ └──────────────────────────┘ └─────────────────────┘ │
+│ [Refresh] [Settings] [Logs] [Exit] [Test] [5s Delay▾]│
+│ Status: Ready                    Last update: 2:30pm │
 ├──────────────────────────────────────────────────────┤
 │  Upcoming Calendar Events                            │
 │ ┌──────────────────────────────────────────────────┐ │

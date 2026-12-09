@@ -471,9 +471,6 @@ public class OutlookAlerterUI extends JFrame {
         contentPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
 
         // Top control panel
-        JPanel controlPanel = new JPanel(new BorderLayout());
-        controlPanel.setBorder(BorderFactory.createTitledBorder("Controls"));
-
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
         refreshButton = new JButton("Refresh Now");
         refreshButton.addActionListener(new ActionListener() {
@@ -550,14 +547,9 @@ public class OutlookAlerterUI extends JFrame {
             configManager.updateTestAlertDelaySeconds(TEST_ALERT_DELAYS_SECONDS[testAlertDelayCombo.getSelectedIndex()]));
         buttonPanel.add(testAlertDelayCombo);
 
-        JPanel statusPanel = new JPanel(new GridLayout(2, 1));
         statusLabel = new JLabel("Status: Ready");
         lastUpdateLabel = new JLabel("Last update: Never");
-        statusPanel.add(statusLabel);
-        statusPanel.add(lastUpdateLabel);
-
-        controlPanel.add(buttonPanel, BorderLayout.WEST);
-        controlPanel.add(statusPanel, BorderLayout.EAST);
+        JPanel controlPanel = buildControlPanel(buttonPanel, statusLabel, lastUpdateLabel);
 
         // Events display area
         eventsTextArea = new JTextArea();
@@ -1339,6 +1331,29 @@ public class OutlookAlerterUI extends JFrame {
      * Check for alerts using the cached calendar events
      * This runs more frequently but doesn't make API calls
      */
+    /**
+     * Lays out the Controls box: the button row on top and a status row beneath it, with the
+     * status text on the left and the last-update time on the right.
+     *
+     * The status labels used to sit to the right of the buttons (BorderLayout WEST/EAST). Both
+     * sides take their full preferred width there, so once the button row grew wide enough the
+     * two overlapped and the buttons painted over the start of the labels ("us: Ready").
+     * Giving the labels their own row means they can never collide with the buttons; a status
+     * message too long for the row is shortened with an ellipsis instead.
+     */
+    static JPanel buildControlPanel(JPanel buttonPanel, JLabel statusLabel, JLabel lastUpdateLabel) {
+        JPanel statusPanel = new JPanel(new BorderLayout(12, 0));
+        statusPanel.setBorder(BorderFactory.createEmptyBorder(0, 8, 4, 8));
+        statusPanel.add(statusLabel, BorderLayout.CENTER);
+        statusPanel.add(lastUpdateLabel, BorderLayout.EAST);
+
+        JPanel controlPanel = new JPanel(new BorderLayout());
+        controlPanel.setBorder(BorderFactory.createTitledBorder("Controls"));
+        controlPanel.add(buttonPanel, BorderLayout.CENTER);
+        controlPanel.add(statusPanel, BorderLayout.SOUTH);
+        return controlPanel;
+    }
+
     /**
      * Starts the alert ticker on the given scheduler. The first check runs at the next
      * wall-clock minute boundary.
