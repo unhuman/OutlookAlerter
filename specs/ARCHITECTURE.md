@@ -235,7 +235,7 @@ src/test/java/com/unhuman/outlookalerter/
     └── ScreenFlasherFactoryTest        #  5 tests — platform factory, interface contract
 ```
 
-Total: **377 tests** — all pure Java JUnit 5 unit tests, no mocking frameworks required.
+Total: **378 tests** — all pure Java JUnit 5 unit tests, no mocking frameworks required.
 (`JoinMeetingDialogTest` tests are disabled in headless CI via `@DisabledIfSystemProperty`.)
 
 Tests call Java source classes directly. Private fields (e.g., `OutlookClient.GRAPH_ENDPOINT`) are accessed via reflection where necessary.
