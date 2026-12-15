@@ -10,9 +10,9 @@ OutlookAlerter is a macOS/Windows desktop application (Java Swing) that monitors
 |---|---|
 | Group ID | `com.unhuman` |
 | Artifact ID | `OutlookAlerter` |
-| Version | `2.2.0` |
-| Java Target | 21 (minimum 11) |
-| Language | Java 21 |
+| Version | `2.14.3` |
+| Java Target | 25 (minimum 25, enforced by `maven-enforcer-plugin`) |
+| Language | Java 25 |
 | Build | Maven (`mvn package`) |
 | Main Class | `com.unhuman.outlookalerter.OutlookAlerter` |
 | macOS Bundle | jpackage → `target/OutlookAlerter.app` |
@@ -22,7 +22,7 @@ OutlookAlerter is a macOS/Windows desktop application (Java Swing) that monitors
 
 - **org.json 20240303** — JSON parsing
 - **JNA 5.17.0** — `jna`, `jna-platform` (native OS access, Windows flash)
-- **MSAL4J 1.17.2** — `com.microsoft.azure:msal4j` (MSAL / Okta Device Code Flow silent token acquisition)
+- **MSAL4J 1.26.1** — `com.microsoft.azure:msal4j` (MSAL / Okta Device Code Flow silent token acquisition)
 - **JUnit Jupiter 5.11.4** — unit test framework (test scope)
 
 ## Package Structure
@@ -48,6 +48,7 @@ com.unhuman.outlookalerter
 │   ├── IconManager             # Programmatic icon generation (normal/invalid states)
 │   └── IconGenerator           # CLI tool to export icons as PNG
 └── util/
+    ├── HtmlUtil                # HTML escaping for event text shown in Swing labels
     ├── ScreenFlasher           # Interface: flash(event), flashMultiple(events), wasUserDismissed()
     ├── ScreenFlasherFactory    # Platform-specific factory
     ├── MacScreenFlasher        # macOS flash implementation (click/key dismissal → join dialog)
@@ -55,6 +56,9 @@ com.unhuman.outlookalerter
     ├── CrossPlatformScreenFlasher  # Generic Swing flash (blocking flashMultiple, click/key dismissal)
     ├── MacSleepWakeMonitor     # Sleep/wake detection via time-jump polling
     ├── MacLockUnlockMonitor    # macOS screen lock/unlock detection via ioreg polling
+    ├── MacJava2DWakeGuard      # Hides Swing windows briefly after wake (JDK-8357418 Metal/CVDisplayLink crash)
+    ├── MacWindowElevator       # Raises alert windows natively (window level, all Spaces, orderFrontRegardless)
+    ├── LaunchdManager          # Installs/removes the launchd plist for crash recovery
     ├── MeetingLauncher         # Opens join URLs; Zoom links go to the native app (zoommtg://), browser fallback
     ├── LogManager              # Singleton log buffer with categories
     ├── LogEntry                # Immutable log entry record (level, category, message, timestamp)
@@ -204,7 +208,20 @@ still-unavailable network is non-fatal and falls through to the dialog.
 | Framework | Version | Notes |
 |---|---|---|
 | JUnit Jupiter | 5.11.4 | Test runtime |
-| maven-surefire-plugin | 3.5.2 | `-Djava.awt.headless=true` |
+| maven-surefire-plugin | 3.5.6 | `-Djava.awt.headless=${headless}` (default `true`); excludes `OutlookAlerterUIAlertTest`, `MacScreenFlasherTest`, `ScreenFlasherFactoryTest` |
+| jacoco-maven-plugin | 0.8.15 | Coverage report |
+
+### Build Plugins
+
+| Plugin | Version |
+|---|---|
+| maven-compiler-plugin | 3.13.0 |
+| maven-assembly-plugin | 3.7.1 |
+| maven-enforcer-plugin | 3.5.0 |
+| maven-dependency-plugin | 3.8.1 |
+| maven-resources-plugin | 3.3.1 |
+| maven-antrun-plugin | 3.2.0 |
+| exec-maven-plugin | 3.5.1 |
 
 ### Test Structure
 
@@ -212,31 +229,39 @@ still-unavailable network is non-fatal and falls through to the dialog.
 src/test/java/com/unhuman/outlookalerter/
 ├── OutlookAlerterTest                  #  3 tests — launchd launch detection
 ├── model/
-│   └── CalendarEventTest               # 34 tests — time math, state, properties, edge cases
+│   └── CalendarEventTest               # 43 tests — time math, state, properties, edge cases
 ├── core/
-│   ├── ConfigManagerTest               # 42 tests — singleton, load/save, all update methods
+│   ├── ConfigManagerTest               # 47 tests — singleton, load/save, all update methods
 │   ├── FederationDiscoveryTest         # 10 tests — OAuth federation metadata parsing
 │   ├── MsalAuthProviderTest            # 22 tests — MSAL configuration, token cache operations
 │   ├── OutlookClientTest               # 25 tests — exception types, constants, constructors, pre-dialog guard
 │   └── SingleInstanceManagerTest       #  6 tests — file lock acquire/release/exclusive
 ├── ui/
 │   ├── IconManagerTest                 # 12 tests — icon generation, caching, valid/invalid
-│   ├── JoinMeetingDialogTest           # 10 tests — button rendering, URL resolver, Cancel, factory
-    ├── OutlookAlerterUIAlertTest       # 31 tests — alert pipeline, flash, checkForEventAlerts, checkAlertsOnWake, join dialog
-│   └── OutlookAlerterUITrayMenuTest    # 33 tests — tray menu, event display, status label, refresh flow
+│   ├── JoinMeetingDialogLoggingTest    #  5 tests — dismissal logging helpers (headless-safe)
+│   ├── JoinMeetingDialogTest           # 18 tests — button rendering, URL resolver, Cancel, factory
+│   ├── OutlookAlerterUIAlertTest       # 45 tests — alert pipeline, flash, checkForEventAlerts, checkAlertsOnWake, join dialog
+│   ├── OutlookAlerterUITestAlertDelayTest #  8 tests — Test Alerts delay options (headless)
+│   ├── OutlookAlerterUITrayMenuTest    # 33 tests — tray menu, event display, status label, refresh flow
+│   └── SimpleTokenDialogTest           #  7 tests — auto-dismiss on background re-authentication
 └── util/
     ├── FlashOverlapIntegrationTest     # manual visual test only (no @Test methods — requires real display)
     ├── HtmlUtilTest                    # 11 tests — HTML escaping, null, XSS, unicode
     ├── LogManagerTest                  # 29 tests — singleton, levels, buffer, filtering
+    ├── MacJava2DWakeGuardTest          #  4 tests — post-wake window hide/restore guard
     ├── MacLockUnlockMonitorTest        #  6 tests — lock/unlock detection, listener registration
-    ├── MacScreenFlasherTest            # 17 tests — flash semaphore, concurrency, completion latch, user-dismissal flag, dispose
+    ├── MacScreenFlasherTest            # 19 tests — flash semaphore, concurrency, completion latch, user-dismissal flag, dispose
     ├── MeetingLauncherTest             # 14 tests — Zoom → zoommtg:// conversion, personal-link resolution, browser fallback
     ├── MacSleepWakeMonitorTest         # 12 tests — singleton, lifecycle, listeners, listener removal
+    ├── MacWindowElevatorTest           # 15 tests — elevation logic (headless)
+    ├── MacWindowElevatorDisplayTest    #  1 test  — native elevation against real NSWindows (needs -Dheadless=false)
     └── ScreenFlasherFactoryTest        #  5 tests — platform factory, interface contract
 ```
 
-Total: **378 tests** — all pure Java JUnit 5 unit tests, no mocking frameworks required.
-(`JoinMeetingDialogTest` tests are disabled in headless CI via `@DisabledIfSystemProperty`.)
+Total: **400 tests** — all pure Java JUnit 5 unit tests, no mocking frameworks required.
+`OutlookAlerterUIAlertTest`, `MacScreenFlasherTest` and `ScreenFlasherFactoryTest` are excluded by surefire in the
+default build. `JoinMeetingDialogTest`, `MacWindowElevatorDisplayTest` and some `OutlookAlerterUIAlertTest` cases are
+disabled when headless via `@DisabledIfSystemProperty`; run them with `mvn package -Dheadless=false`.
 
 Tests call Java source classes directly. Private fields (e.g., `OutlookClient.GRAPH_ENDPOINT`) are accessed via reflection where necessary.
 
@@ -257,10 +282,10 @@ mvn test
 mvn package
 
 # Run (GUI mode, default)
-java -jar target/OutlookAlerter-2.2.0-jar-with-dependencies.jar
+java -jar target/OutlookAlerter-2.14.3-jar-with-dependencies.jar
 
 # Run (console mode)
-java -jar target/OutlookAlerter-2.2.0-jar-with-dependencies.jar --console
+java -jar target/OutlookAlerter-2.14.3-jar-with-dependencies.jar --console
 
 # macOS app bundle is at: target/OutlookAlerter.app
 ```
